@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Usuários · Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/panel.css"><link rel="stylesheet" href="/assets/ajuda.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="head">
+    <div><h1>Usuários</h1><p class="muted">Equipe edita todos os restaurantes. Cliente acessa só os restaurantes liberados: edita o cardápio, vê clientes e relatório.</p></div>
+    <button class="btn primary" id="new">+ Usuário</button>
+  </div>
+  <div class="card" style="overflow-x:auto"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Restaurantes liberados</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dlg-title">Usuário</h2>
+  <div class="grid2">
+    <label class="f">Nome<input type="text" name="name" required maxlength="120"></label>
+    <label class="f">E-mail<input type="email" name="email" required maxlength="200"></label>
+  </div>
+  <div class="grid2">
+    <label class="f">Perfil<select name="role"><option value="cliente">Cliente (cardápio, clientes e relatório)</option><option value="equipe">Equipe (edita tudo)</option><option value="admin">Administrador</option></select></label>
+    <label class="f">Senha <span class="hint" id="pw-hint">mínimo 8 caracteres</span><input type="text" name="password" minlength="8" autocomplete="new-password"></label>
+  </div>
+  <div class="stack" id="pages-box" style="gap:8px">
+    <b class="small">Restaurantes que este cliente pode acessar</b>
+    <input type="search" id="pg-q" placeholder="Filtrar…">
+    <div class="choice-grid" id="pages" style="max-height:220px;overflow:auto"></div>
+  </div>
+  <label class="switch" id="active-box"><input type="checkbox" name="active" checked> Acesso ativo</label>
+  <div class="actions"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn primary" value="ok">Salvar</button></div>
+</form></dialog>
+
+<script type="module">
+import { api, boot, esc, $, $$, toast, busy } from "/assets/common.js";
+const me = await boot("users");
+if (me.user.role !== "admin") location.href = "/painel";
+const ROLES = { admin: "Administrador", equipe: "Equipe", cliente: "Cliente" };
+let users = [], rests = [], editing = null;
+
+async function load() {
+  [users, rests] = await Promise.all([api("/api/users"), api("/api/restaurants")]);
+  const rname = Object.fromEntries(rests.map(p => [p.id, p.name]));
+  $("#rows").innerHTML = users.map(u => `<tr>
+    <td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${ROLES[u.role]}</td>
+    <td class="small">${u.role === "cliente" ? (u.restaurants.map(id => esc(rname[id] || "?")).join(", ") || '<span class="muted">nenhum</span>') : '<span class="muted">todos</span>'}</td>
+    <td>${u.active ? '<span class="pill ok">Ativo</span>' : '<span class="pill">Inativo</span>'}</td>
+    <td><button class="btn sm" data-edit="${u.id}">Editar</button></td></tr>`).join("");
+}
+function sync() { $("#pages-box").classList.toggle("hidden", $("#dlg form").role.value !== "cliente"); }
+function openDlg(u) {
+  editing = u;
+  const f = $("#dlg form");
+  f.reset();
+  $("#dlg-title").textContent = u ? "Editar usuário" : "Novo usuário";
+  f.elements.name.value = u?.name || ""; f.email.value = u?.email || ""; f.role.value = u?.role || "cliente";
+  f.password.required = !u; $("#pw-hint").textContent = u ? "em branco = mantém a atual" : "mínimo 8 caracteres";
+  f.active.checked = u ? u.active : true;
+  $("#active-box").classList.toggle("hidden", !u);
+  const sel = new Set(u?.restaurants || []);
+  $("#pages").innerHTML = rests.map(p => `<label class="choice${sel.has(p.id) ? " on" : ""}" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" value="${p.id}"${sel.has(p.id) ? " checked" : ""}> ${esc(p.name)}</label>`).join("") || '<p class="hint">Nenhum restaurante criado.</p>';
+  $("#pg-q").value = "";
+  sync();
+  $("#dlg").showModal();
+}
+$("#pg-q").oninput = e => $$("#pages .choice").forEach(c => c.classList.toggle("hidden", !c.dataset.n.includes(e.target.value.toLowerCase())));
+$("#pages").onchange = e => e.target.closest(".choice").classList.toggle("on", e.target.checked);
+$("#dlg form").role.onchange = sync;
+$("#new").onclick = () => openDlg(null);
+$("#rows").onclick = e => { const b = e.target.closest("[data-edit]"); if (b) openDlg(users.find(u => u.id === Number(b.dataset.edit))); };
+$("#dlg form").onsubmit = async e => {
+  if (e.submitter?.value !== "ok") return;
+  e.preventDefault();
+  const f = e.target;
+  const body = { name: f.elements.name.value, email: f.email.value, role: f.role.value, restaurants: $$("#pages input:checked").map(i => Number(i.value)) };
+  if (f.password.value) body.password = f.password.value;
+  if (editing) body.active = f.active.checked;
+  try {
+    await busy(e.submitter, () => editing ? api(`/api/users/${editing.id}`, { method: "PATCH", body }) : api("/api/users", { method: "POST", body }));
+    $("#dlg").close(); toast("Usuário salvo."); load();
+  } catch (x) { toast(x.message, true); }
+};
+load();
+</script>
+</body>
+</html>

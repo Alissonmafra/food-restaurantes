@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marketplaces · Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/panel.css"><link rel="stylesheet" href="/assets/ajuda.css">
+<style>
+.ov-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.ov-table td,.ov-table th{padding:11px 12px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-table th{font-size:12px;color:var(--muted);font-weight:600;border-top:0;cursor:pointer;user-select:none}
+.ov-table th:first-child,.ov-table td:first-child{text-align:left}
+.ov-table tbody tr{cursor:pointer}.ov-table tbody tr:hover td{background:var(--soft)}
+.ov-name{display:flex;align-items:center;gap:10px}
+.ov-name img,.ov-name .ph{width:34px;height:34px;border-radius:8px;object-fit:contain;background:var(--soft);flex:none}
+.d{font-size:12px;font-weight:600;display:block}.d.up{color:#027a48}.d.down{color:#b42318}.d.flat{color:var(--muted)}
+.stars{color:#f59e0b}
+.ov-wrap{overflow-x:auto}
+@media (max-width:720px){.ov-sum{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="head">
+    <div><h1>Marketplaces</h1><p class="muted" id="sub">Vendas, taxas e avaliações do iFood dos restaurantes.</p></div>
+    <div class="seg" id="days"></div>
+  </div>
+  <div id="view"><p class="hint"><span class="spin"></span> Carregando…</p></div>
+</main>
+<script type="module">
+import { api, boot, esc, $, $$, fmt, brl } from "/assets/common.js";
+await boot("mkt");
+let days = 30, sort = "gross", dir = -1;
+const pct = (a, b) => (b ? `${(a / b * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—");
+const delta = (a, b, inv = false) => { a = a || 0; b = b || 0; if (!b) return `<span class="d flat">—</span>`; const p = Math.round((a - b) / b * 100); return `<span class="d ${p === 0 ? "flat" : (inv ? p < 0 : p > 0) ? "up" : "down"}">${p > 0 ? "+" : ""}${p}%</span>`; };
+const ago = iso => { if (!iso) return "nunca"; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
+
+async function load() {
+  $("#days").innerHTML = [7, 30, 90].map(d => `<button data-d="${d}" class="${d === days ? "on" : ""}">${d} dias</button>`).join("");
+  $$("#days button").forEach(b => b.onclick = () => { days = +b.dataset.d; load(); });
+  const d = await api(`/api/marketplaces/overview?days=${days}`);
+  const linked = d.restaurants.filter(r => r.accounts.length), free = d.restaurants.filter(r => !r.accounts.length);
+  const conf = d.platforms.some(p => Object.values(p.apps).some(Boolean));
+  $("#sub").textContent = `${d.start.split("-").reverse().join("/")} a ${d.end.split("-").reverse().join("/")} · ${linked.length} restaurante(s) com loja ligada`;
+  const S = linked.reduce((a, r) => { for (const k of ["gross", "net", "fees", "orders", "cancelled", "orders_all"]) a[k] += r.now?.[k] || 0; for (const k of ["gross", "orders"]) a["p" + k] += r.prev?.[k] || 0; return a; },
+    { gross: 0, net: 0, fees: 0, orders: 0, cancelled: 0, orders_all: 0, pgross: 0, porders: 0 });
+  const val = { name: r => r.name.toLowerCase(), gross: r => r.now?.gross || 0, net: r => r.now?.net || 0, fees: r => (r.now?.gross ? r.now.fees / r.now.gross : 0), orders: r => r.now?.orders || 0,
+    ticket: r => (r.now?.orders ? r.now.gross / r.now.orders : 0), cancel: r => (r.now?.orders_all ? r.now.cancelled / r.now.orders_all : 0), score: r => r.reviews?.avg || 0 };
+  linked.sort((a, b) => (val[sort](a) > val[sort](b) ? 1 : val[sort](a) < val[sort](b) ? -1 : 0) * dir);
+  const th = (k, l) => `<th data-s="${k}">${l}${sort === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`;
+  $("#view").innerHTML = `
+    ${!conf && d.staff ? `<p class="note warn" style="margin-bottom:16px">O app do iFood ainda não está configurado no servidor. Assim que as credenciais forem colocadas, ligue as lojas pela aba Marketplaces de cada restaurante.</p>` : ""}
+    ${linked.length ? `<div class="ov-sum">
+      <div class="card kpi"><span class="muted small">Faturamento bruto</span><div class="v">${brl(S.gross)}</div>${delta(S.gross, S.pgross)}</div>
+      <div class="card kpi"><span class="muted small">Os restaurantes recebem</span><div class="v">${brl(S.net)}</div><span class="d flat">${pct(S.net, S.gross)} do bruto</span></div>
+      <div class="card kpi"><span class="muted small">Taxas dos marketplaces</span><div class="v">${brl(S.fees)}</div><span class="d flat">${pct(S.fees, S.gross)} do bruto</span></div>
+      <div class="card kpi"><span class="muted small">Pedidos</span><div class="v">${fmt(S.orders)}</div>${delta(S.orders, S.porders)}</div></div>
+    <div class="card ov-wrap"><table class="ov-table"><thead><tr>${th("name", "Restaurante")}${th("gross", "Bruto")}${th("net", "Recebe")}${th("fees", "Taxas")}${th("orders", "Pedidos")}${th("ticket", "Ticket médio")}${th("cancel", "Cancelados")}${th("score", "Nota")}<th>Atualização</th></tr></thead><tbody>
+      ${linked.map(r => { const n = r.now || {}, p = r.prev || {}, rv = r.reviews || {}; const err = r.accounts.find(a => a.error); const run = r.accounts.find(a => a.running);
+        return `<tr data-id="${r.id}"><td><div class="ov-name">${r.logo ? `<img src="${esc(r.logo)}" alt="">` : `<span class="ph"></span>`}<div><b>${esc(r.name)}</b><div class="muted small">${r.accounts.map(a => esc(a.label)).join(" · ")}</div></div></div></td>
+        <td>${brl(n.gross)}${delta(n.gross, p.gross)}</td><td>${brl(n.net)}</td><td>${pct(n.fees, n.gross)}</td><td>${fmt(n.orders)}${delta(n.orders, p.orders)}</td>
+        <td>${brl(n.orders ? n.gross / n.orders : 0)}</td><td>${pct(n.cancelled, n.orders_all)}</td>
+        <td>${rv.avg != null ? `<span class="stars">★</span> ${rv.avg.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}${rv.unreplied ? `<span class="d flat">${fmt(rv.unreplied)} sem resposta</span>` : ""}` : "—"}</td>
+        <td>${run ? `<span class="pill ai">${r.accounts.some(a => !a.backfilled) ? "baixando histórico" : "atualizando"}</span>` : err ? (r.accounts.every(a => !a.error || a.waiting) ? `<span class="pill warn" title="${esc(err.error)}">aguardando autorização</span>` : `<span class="pill warn" title="${esc(err.error)}">erro</span>`) : `<span class="muted small">${ago(r.accounts.map(a => a.last).filter(Boolean).sort().at(-1))}</span>`}</td></tr>`; }).join("")}
+    </tbody></table></div>` : `<div class="card empty"><h3>Nenhuma loja de marketplace ligada ainda</h3><p class="muted">${d.staff ? "Abra um restaurante → aba Marketplaces → “Ligar loja”." : "Quando a agência ligar sua loja do iFood, os números aparecem aqui."}</p></div>`}
+    ${d.staff && free.length ? `<p class="hint" style="margin-top:14px">Sem loja ligada: ${free.map(r => `<a href="/painel/restaurante?id=${r.id}#marketplaces">${esc(r.name)}</a>`).join(", ")}.</p>` : ""}`;
+  if (d.staff) {
+    $("#view").insertAdjacentHTML("beforeend", `<section class="card panel-sec" style="margin-top:16px"><div class="sec-title"><h3>Chamadas ao iFood</h3><div class="seg" id="lg"><button data-e="0">Todas</button><button data-e="1">Só erros</button></div></div><div id="lg-b" class="ov-wrap"><p class="hint">Registro das últimas chamadas (sem token nem segredo). Escolha acima para ver.</p></div></section>`);
+    $$("#lg button").forEach(b => b.onclick = async () => {
+      $$("#lg button").forEach(x => x.classList.toggle("on", x === b));
+      const { logs } = await api(`/api/marketplaces/logs?errors=${b.dataset.e}`);
+      $("#lg-b").innerHTML = logs.length ? `<table class="ov-table"><thead><tr><th>Quando</th><th>App</th><th>Chamada</th><th>Status</th><th>Tempo</th><th>Erro</th></tr></thead><tbody>${logs.map(l => `<tr style="cursor:default"><td>${new Date(l.at.replace(" ", "T") + "Z").toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td><td>${esc(l.app || "")}</td><td style="text-align:left;max-width:420px;overflow:hidden;text-overflow:ellipsis">${esc(l.method)} ${esc(l.path)}</td><td style="color:${l.status >= 400 || !l.status ? "#b42318" : "inherit"}">${l.status || "—"}</td><td>${l.ms} ms</td><td style="text-align:left;white-space:normal">${esc(l.error || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="hint">Nenhuma chamada registrada.</p>`;
+    });
+  }
+  $$("th[data-s]").forEach(h => h.onclick = () => { const k = h.dataset.s; dir = sort === k ? -dir : k === "name" ? 1 : -1; sort = k; load(); });
+  $$("tr[data-id]").forEach(t => t.onclick = () => { location.href = `/painel/restaurante?id=${t.dataset.id}#marketplaces`; });
+}
+load();
+</script>
+</body>
+</html>

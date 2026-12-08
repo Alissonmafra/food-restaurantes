@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Restaurantes · Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/panel.css"><link rel="stylesheet" href="/assets/ajuda.css">
+<style>
+.mods{display:flex;gap:4px;flex-wrap:wrap}
+.mods .pill{height:20px;font-size:11px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="head">
+    <div><h1>Restaurantes</h1><p class="muted">Cardápio de mesa, Wi-Fi com cadastro, links e base de clientes de cada cliente food.</p></div>
+    <div class="row"><input type="search" id="q" placeholder="Buscar restaurante" style="width:220px"><button class="btn primary hidden" id="new-btn"></button></div>
+  </div>
+  <div class="cards" id="list"></div>
+</main>
+<dialog id="new-dlg"><form method="dialog">
+  <h2>Novo restaurante</h2>
+  <label class="f">Nome<input name="name" required maxlength="120" placeholder="Ex.: Bar do Centro"></label>
+  <label class="f">Estilo inicial<select name="preset"></select><span class="hint">Cores e fontes de partida. Dá para mudar tudo depois.</span></label>
+  <div class="actions"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn primary" value="ok">Criar</button></div>
+</form></dialog>
+<script type="module">
+import { api, boot, esc, $, fmt, toast, initials, ICONS } from "/assets/common.js";
+const me = await boot("rests");
+const staff = me.user.role !== "cliente";
+let rows = [];
+if (staff) {
+  const nb = $("#new-btn");
+  nb.innerHTML = `${ICONS.plus} Novo restaurante`;
+  nb.classList.remove("hidden");
+  const cat = await api("/api/catalog");
+  $("#new-dlg select").innerHTML = Object.entries(cat.presets).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join("");
+  nb.onclick = () => $("#new-dlg").showModal();
+  $("#new-dlg form").onsubmit = async e => {
+    if (e.submitter?.value !== "ok") return;
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try { const r = await api("/api/restaurants", { method: "POST", body: { name: f.get("name"), preset: f.get("preset") } }); location.href = `/painel/restaurante?id=${r.id}`; }
+    catch (x) { toast(x.message, true); }
+  };
+}
+function render() {
+  const q = $("#q").value.trim().toLowerCase();
+  const list = rows.filter(r => !q || r.name.toLowerCase().includes(q));
+  if (!rows.length) { $("#list").innerHTML = `<div class="card empty" style="grid-column:1/-1"><h2>Nenhum restaurante ainda</h2><p class="muted">${staff ? "Clique em “Novo restaurante” para começar." : "Peça à Sua Agência para liberar o seu acesso."}</p></div>`; return; }
+  $("#list").innerHTML = list.map(r => `<article class="card lb-card">
+    <div class="cover" style="background:${esc(r.theme.header_bg)}${r.cover ? `;background-image:url('${esc(r.cover)}');background-size:cover;background-position:center` : ""}">
+      ${r.logo ? `<img src="${esc(r.logo)}" alt="">` : `<span class="ini" style="background:${esc(r.theme.primary)}">${esc(initials(r.name))}</span>`}</div>
+    <div class="body">
+      <div class="row" style="justify-content:space-between"><h2>${esc(r.name)}</h2>${r.published ? `<span class="pill ok">No ar</span>` : `<span class="pill warn">Rascunho</span>`}</div>
+      <a class="small" href="${esc(r.published ? r.url : r.preview)}" target="_blank">${esc(r.url.replace(/^https:\/\//, ""))}</a>
+      <div class="mods">${r.modules.menu ? `<span class="pill nodot">Cardápio</span>` : ""}${r.modules.wifi ? `<span class="pill nodot">Wi-Fi</span>` : ""}${r.modules.hub ? `<span class="pill nodot">Links</span>` : ""}</div>
+      <div class="stats"><div><b>${fmt(r.stats.views7)}</b><span class="muted small">visitas 7d</span></div><div><b>${fmt(r.stats.leads7)}</b><span class="muted small">cadastros 7d</span></div><div><b>${fmt(r.stats.contacts)}</b><span class="muted small">clientes</span></div><div><b>${fmt(r.stats.items)}</b><span class="muted small">itens</span></div></div>
+    </div>
+    <div class="foot"><a class="btn sm primary" href="/painel/restaurante?id=${r.id}">${ICONS.edit} Abrir</a>
+      <a class="btn sm" href="/painel/restaurante?id=${r.id}#clientes">${ICONS.users} Clientes</a>
+      <a class="btn sm ghost" href="${esc(r.published ? r.url : r.preview)}" target="_blank">${ICONS.ext} Ver</a></div>
+  </article>`).join("") || `<p class="muted">Nada encontrado.</p>`;
+}
+$("#q").oninput = render;
+try { rows = await api("/api/restaurants"); if (!staff && rows.length === 1) location.replace(`/painel/restaurante?id=${rows[0].id}#reservas`); else render(); } catch (x) { toast(x.message, true); }
+if (me.user.role === "admin") api("/api/ai-usage").then(u => {
+  const usd = n => "US$ " + Number(n).toFixed(2);
+  document.querySelector("main.wrap").insertAdjacentHTML("beforeend", `<p class="hint" style="margin-top:24px">IA: ${u.enabled ? `ligada · este mês ${u.month.calls} uso(s), ${usd(u.month.cost)} · total ${usd(u.total.cost)}` : "não configurada no servidor (só as opções manuais aparecem)"}</p>`);
+}).catch(() => {});
+</script>
+</body>
+</html>

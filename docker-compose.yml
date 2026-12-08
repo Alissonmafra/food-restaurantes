@@ -1,0 +1,30 @@
+# Deploy no VPS (/root/compose/food): docker compose up -d --build
+# Domínios próprios dos restaurantes ficam em docker-compose.domains.yml (gerado por deploy/sync-domains.sh; COMPOSE_FILE no .env inclui os dois).
+services:
+  app:
+    build: .
+    image: food-app
+    container_name: food_app
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - food_data:/data          # banco SQLite + fotos
+    mem_limit: 384m
+    networks: [network_swarm_public]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.food.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.food.entrypoints=websecure
+      - traefik.http.routers.food.tls.certresolver=letsencryptresolver
+      - traefik.http.routers.food.service=food
+      - traefik.http.services.food.loadbalancer.server.port=3000
+      # Endereço próprio do módulo de marketplaces (mesmo app; a raiz abre a visão geral)
+      - traefik.http.routers.food-mkt.rule=Host(`${MARKET_DOMAIN}`)
+      - traefik.http.routers.food-mkt.entrypoints=websecure
+      - traefik.http.routers.food-mkt.tls.certresolver=letsencryptresolver
+      - traefik.http.routers.food-mkt.service=food
+volumes:
+  food_data:
+networks:
+  network_swarm_public:
+    external: true

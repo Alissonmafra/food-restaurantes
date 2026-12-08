@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Restaurante · Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/panel.css"><link rel="stylesheet" href="/assets/ajuda.css">
+<link rel="stylesheet" href="/assets/restaurante.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="head">
+    <div class="row" style="gap:14px"><a class="btn sm ghost" href="/painel">←</a><div><h1 id="r-name">…</h1><a class="small" id="r-url" target="_blank"></a></div></div>
+    <div class="savebar"><span class="dirty hidden" id="dirty">Alterações não salvas</span>
+      <button class="btn hidden" id="pub-btn"></button>
+      <button class="btn primary hidden" id="save-btn">Salvar</button></div>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="view"></div>
+</main>
+<script type="module" src="/assets/restaurante.js"></script>
+</body>
+</html>

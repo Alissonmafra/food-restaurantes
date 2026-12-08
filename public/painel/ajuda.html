@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central de Ajuda · Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/panel.css"><link rel="stylesheet" href="/assets/ajuda.css">
+</head>
+<body>
+<main class="wrap">
+  <nav class="aj-nav" id="nav" aria-label="Central de Ajuda"></nav>
+  <div id="view"></div>
+</main>
+<script type="module">
+import { api, boot, esc, $, $$ } from "/assets/common.js";
+import { carregar, buscar, buscarFaq, figura, ligarZoom } from "/assets/ajuda.js";
+await boot("ajuda");
+const view = $("#view");
+let D;
+try { D = await carregar(); }
+catch (x) { view.innerHTML = `<p class="note warn">Não consegui carregar a ajuda: ${esc(x.message)}. Atualize a página.</p>`; throw x; }
+ligarZoom(view);
+const IMG = s => `/api/ajuda/${s}`;
+const art = id => D.artigos.find(a => a.id === id);
+const dia = d => d.split("-").reverse().join("/");
+const item = a => `<a class="aj-item" href="#/guia/${a.id}"><b>${a.t}</b><span>${a.s}</span></a>`;
+const ABAS = [["", "Início"], ["atlas", "Atlas do sistema"], ...(D.dicionario ? [["dicionario", "Dicionário"]] : []), ["problemas", "Problemas comuns"], ["novidades", "Novidades"]];
+
+function inicio() {
+  const trilha = D.nivel ? art("primeiro") : null;
+  const pop = (D.site === "marketplace" ? ["mk-resumo", "mk-vendas", "mk-loja", "mk-avaliacoes"] : D.nivel ? ["importar-link", "item", "display", "utm", "acesso", "reservas-horarios"] : ["item", "reservas-dia", "marmita-hoje", "avaliacoes", "brinde-conferir", "wa-conectar"]).map(art).filter(Boolean);
+  view.innerHTML = `<section class="aj-hero"><h1>Como podemos ajudar?</h1><p class="muted">Guias com imagens de cada parte do sistema.</p>
+      <input type="search" id="q" placeholder="Ex.: mudar preço, reserva, QR da mesa" aria-label="Buscar na ajuda"><div class="aj-res" id="res"></div></section>
+    ${trilha ? `<h2 class="aj-tit">Comece por aqui: do zero às páginas no ar</h2><div class="aj-trilha">${trilha.steps.map((s, i) => `<a class="card" href="#/guia/primeiro/${i + 1}">
+      <div class="im">${s.img ? `<img src="${IMG(s.img.src)}" alt="" loading="lazy">` : ""}</div><div class="tx"><span>Passo ${i + 1}</span>${s.t}</div></a>`).join("")}</div>` : ""}
+    <h2 class="aj-tit">Assuntos</h2><div class="aj-cats">${D.cats.map(c => { const n = D.artigos.filter(a => a.cat === c.id); return `<a class="card" href="#/guia/${n[0].id}"><span class="ic">${c.ic}</span><span><b>${c.t}</b><br><span class="muted small">${c.d}</span><small>${n.length} ${n.length > 1 ? "guias" : "guia"}</small></span></a>`; }).join("")}</div>
+    <h2 class="aj-tit">Mais procurados</h2><div class="aj-cats">${pop.map(item).join("")}</div>
+    <h2 class="aj-tit">Para ter sempre à mão</h2><div class="aj-cats">
+      <a class="card" href="#/atlas"><span><b>Atlas do sistema</b><br><span class="muted small">Todas as telas, com cada botão explicado.</span></span></a>
+      ${D.manual ? `<a class="card" href="/api/ajuda/manual" target="_blank"><span><b>Manual em PDF</b><br><span class="muted small">Todos os guias para imprimir ou enviar.</span></span></a>` : ""}
+      <div class="card card-pad"><b>Atalhos do teclado</b>${D.atalhos.map(([k, d]) => `<div class="small" style="margin-top:6px"><code>${esc(k)}</code> ${d}</div>`).join("")}</div></div>
+    ${D.gerado ? `<p class="hint" style="margin-top:26px">Imagens atualizadas em ${new Date(D.gerado).toLocaleDateString("pt-BR")}. Todas usam restaurantes de exemplo.</p>` : ""}`;
+  $("#q").oninput = e => {
+    const q = e.target.value.trim(), r = buscar(D, q).slice(0, 7), pf = q.length > 2 ? buscarFaq(D, q) : [];
+    $("#res").innerHTML = !q ? "" : pf.map(f => `<a class="aj-item" href="#/${f.a ? "guia/" + f.a : "problemas"}"><b>${f.q}</b><span>${f.r}</span></a>`).join("") + r.map(item).join("") || `<p class="muted">Nada encontrado para “${esc(q)}”. Tente outra palavra ou veja <a href="#/problemas">Problemas comuns</a>.</p>`;
+  };
+}
+
+function guia(id, passo) {
+  const a = art(id);
+  if (!a) { location.hash = "#/"; return; }
+  const i = D.artigos.indexOf(a), ant = D.artigos[i - 1], prox = D.artigos[i + 1];
+  view.innerHTML = `<div class="aj-guia"><aside class="aj-lado">${D.cats.map(c => `<p>${c.t}</p>${D.artigos.filter(x => x.cat === c.id).map(x => `<a href="#/guia/${x.id}" class="${x === a ? "on" : ""}">${x.t}</a>`).join("")}`).join("")}</aside>
+    <article class="aj-art"><div class="head" style="margin:0"><div><p class="muted small">${D.cats.find(c => c.id === a.cat).t}</p><h1>${a.t}</h1><p class="muted">${a.s}</p></div><button class="btn sm" id="imp-guia">Imprimir</button></div>
+    ${a.steps.map((s, n) => `<section class="aj-passo" id="p${n + 1}"><h3><span>${n + 1}</span>${s.t}</h3><p>${s.d}</p>${figura(s.img, s.t)}</section>`).join("")}
+    ${(a.dicas || []).map(d => `<p class="aj-dica">${d}</p>`).join("")}
+    ${a.rel.length ? `<div><h2 style="margin-bottom:10px">Veja também</h2><div class="aj-cats">${a.rel.map(r => item(art(r))).join("")}</div></div>` : ""}
+    <div class="aj-pe">${ant ? `<a class="btn" href="#/guia/${ant.id}">← ${ant.t}</a>` : "<span></span>"}${prox ? `<a class="btn" href="#/guia/${prox.id}">${prox.t} →</a>` : ""}</div></article></div>`;
+  $("#imp-guia").onclick = () => { $$("img", view).forEach(x => { x.loading = "eager"; }); print(); };
+  const on = $(".aj-lado .on"), lado = $(".aj-lado"); if (on) lado.scrollTop = on.offsetTop - lado.offsetTop - 80;
+  scrollTo(0, 0);
+  if (passo) $("#p" + passo)?.scrollIntoView({ block: "start" });
+}
+function atlas(id) {
+  const s = id && D.atlas.find(x => x.id === id);
+  const cartao = t => { const x = D.atlas.find(y => y.id === t); return `<a class="card aj-tela" href="#/atlas/${t}">${x.img ? `<img src="${IMG(x.img.src)}" alt="" loading="lazy">` : ""}<b>${x.t}</b></a>`; };
+  if (!s) {
+    view.innerHTML = `<div class="head"><div><h1>Atlas do sistema</h1><p class="muted">O caminho do trabalho, da entrada à divulgação. Clique numa tela para ver cada botão.</p></div></div>
+      <div class="aj-mapa">${D.fluxo.filter(f => /^\d/.test(f.t)).map(f => `<div class="aj-col"><h3>${f.t}</h3>${f.telas.map(cartao).join("")}</div>`).join("")}</div>
+      ${D.fluxo.filter(f => !/^\d/.test(f.t)).map(f => `<h2 class="aj-tit">${f.t}</h2><div class="aj-grade">${f.telas.map(cartao).join("")}</div>`).join("")}
+      ${D.nivel && D.site === "food" ? `<h2 class="aj-tit">Como as partes conversam</h2><div class="aj-dic">
+        <div class="card"><span><b>Dados → Google</b><br><span class="muted small">Nome, endereço e pratos viram o título, a descrição e os dados que o Google lê.</span></span></div>
+        <div class="card"><span><b>Cardápio → Site, links e salão</b><br><span class="muted small">O mesmo cardápio abre no QR da mesa, no site e na página de links.</span></span></div>
+        <div class="card"><span><b>QR da mesa → Salão</b><br><span class="muted small">Um QR só: cardápio, Wi-Fi, avaliação interna e Google.</span></span></div>
+        <div class="card"><span><b>Reservas → WhatsApp</b><br><span class="muted small">O cliente pede, o restaurante aprova e a confirmação sai no WhatsApp.</span></span></div>
+        <div class="card"><span><b>Avaliação → Google</b><br><span class="muted small">Quem dá 9 ou 10 é convidado a avaliar no Google. O link aparece para todos.</span></span></div>
+        <div class="card"><span><b>Wi-Fi, reservas, marmitas e avaliações → Clientes</b><br><span class="muted small">Tudo se junta pelo WhatsApp, sem duplicar.</span></span></div>
+        <div class="card"><span><b>Links com UTM → Relatório</b><br><span class="muted small">A origem da visita segue até os botões e aparece no relatório.</span></span></div>
+        <div class="card"><span><b>Link de acesso → Restaurante</b><br><span class="muted small">O dono entra sem senha e cuida só do dia a dia.</span></span></div></div>` : ""}`;
+    return;
+  }
+  const todos = [...s.pts, ...s.auto];
+  view.innerHTML = `<div class="head"><div><a href="#/atlas" class="small">← Todas as telas</a><h1 style="margin-top:4px">${s.t}</h1><p class="muted">${s.d}</p></div>
+      <div class="row wrap">${D.atlas.map(x => x.id).indexOf(s.id) > 0 ? `<a class="btn sm" href="#/atlas/${D.atlas[D.atlas.indexOf(s) - 1].id}">← Anterior</a>` : ""}${D.atlas[D.atlas.indexOf(s) + 1] ? `<a class="btn sm" href="#/atlas/${D.atlas[D.atlas.indexOf(s) + 1].id}">Próxima →</a>` : ""}</div></div>
+    <div class="aj-atlas${s.img?.cel ? " cel" : ""}"><div class="aj-mapaimg">${s.img ? `<img src="${IMG(s.img.src)}" width="${s.img.w}" height="${s.img.h}" alt="Tela ${esc(s.t)}">` : `<p class="muted" style="padding:20px">Imagem ainda não gerada.</p>`}
+      ${todos.map((p, i) => `<button type="button" data-n="${i}" style="left:${p.x}%;top:${p.y}%;width:${p.w}%;height:${p.h}%" aria-label="${esc(p.t)}" title="${esc(p.t)}"><b>${i + 1}</b></button>`).join("")}</div>
+    <ol class="aj-pontos">${todos.map((p, i) => `<li data-n="${i}"><button type="button"><span class="n">${i + 1}</span><span><b>${esc(p.t)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ""}</span></button>${p.a ? `<a href="#/guia/${p.a}">Ver guia</a>` : ""}</li>`).join("")}</ol></div>`;
+  const sel = (n, deImagem) => {
+    $$(".aj-mapaimg button").forEach(b => b.classList.toggle("on", b.dataset.n === n));
+    $$(".aj-pontos li").forEach(b => b.classList.toggle("on", b.dataset.n === n));
+    const alvo = deImagem ? $(`.aj-pontos li[data-n="${n}"]`) : $(`.aj-mapaimg button[data-n="${n}"]`);
+    alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  $(".aj-mapaimg").onclick = e => { const b = e.target.closest("button"); if (b) sel(b.dataset.n, true); };
+  $(".aj-pontos").onclick = e => { const b = e.target.closest("button"); if (b) sel(b.closest("li").dataset.n, false); };
+  scrollTo(0, 0);
+}
+
+function dicionario() {
+  const d = D.dicionario;
+  if (!d) { location.hash = "#/"; return; }
+  const linhas = l => l.map(x => `<tr>${x.map((c, i) => `<td${i ? "" : ' style="white-space:nowrap"'}>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("");
+  const tab = (cab, l) => `<div class="card" style="overflow-x:auto"><table><thead><tr>${cab.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${linhas(l)}</tbody></table></div>`;
+  view.innerHTML = `<div class="head"><div><h1>Dicionário</h1><p class="muted">Tudo o que existe no sistema, sempre atualizado.</p></div></div>
+    <h2 class="aj-tit">Páginas de cada restaurante</h2>${tab(["Final do endereço", "O que abre"], d.paginas)}
+    <h2 class="aj-tit">Links: o que colocar em cada um</h2><div class="aj-dic">${d.tipos.map(t => `<div class="card"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b>${t.pedido ? ' <span class="pill ok nodot">pedido</span>' : ""}<br><span class="muted small">${esc(t.d)}</span></span></div>`).join("")}</div>
+    <h2 class="aj-tit">Seções do site</h2><div class="aj-dic">${d.secoes.map(t => `<div class="card"><span><b>${esc(t.t)}</b><br><span class="muted small">${esc(t.d)}</span></span></div>`).join("")}</div>
+    <h2 class="aj-tit">Estilos prontos</h2><div class="aj-dic">${d.estilos.map(t => `<div class="card"><span style="display:flex;border-radius:8px;overflow:hidden;width:64px;height:40px;flex:none;border:1px solid var(--line)">${t.cores.map(c => `<i style="flex:1;background:${esc(c)}"></i>`).join("")}</span><span><b>${esc(t.t)}</b><br><span class="muted small">${esc(t.f)}</span></span></div>`).join("")}</div>
+    <h2 class="aj-tit">Tamanhos de imagem</h2>${tab(["Imagem", "Tamanho"], d.medidas)}
+    <h2 class="aj-tit">Tamanhos do display</h2><p>${d.tamanhos.map(esc).join(" · ")}</p>
+    <h2 class="aj-tit">Etiquetas do cardápio</h2><p>${d.etiquetas.map(esc).join(" · ")}</p>
+    <h2 class="aj-tit">Temas da avaliação</h2><p>${d.perguntas.map(esc).join(" · ")}</p>
+    <h2 class="aj-tit">Variáveis das mensagens de reserva</h2>${tab(["Variável", "Vira"], d.vars)}
+    <h2 class="aj-tit">Canais de divulgação (UTM)</h2>${tab(["Canal", "utm_source", "utm_medium", "utm_campaign"], d.canais)}
+    <h2 class="aj-tit">Eventos para o Google Tag Manager</h2>${tab(["Evento", "Quando", "Variáveis"], d.gtm)}
+    <h2 class="aj-tit">Fontes disponíveis</h2><p>${d.fontes.map(esc).join(" · ")}</p>
+    <h2 class="aj-tit">Palavras do sistema</h2><div class="aj-dic">${D.palavras.map(([t, x]) => `<div class="card"><span><b>${t}</b><br><span class="muted small">${x}</span></span></div>`).join("")}</div>`;
+}
+const problemas = () => { view.innerHTML = `<div class="head"><div><h1>Problemas comuns</h1><p class="muted">O que fazer quando algo não sai como esperado.</p></div></div>
+  <div class="card aj-faq">${D.faq.map(f => `<details><summary>${f.q}</summary><p>${f.r}${f.a ? ` <a href="#/guia/${f.a}"><b>Ver guia</b></a>` : ""}</p></details>`).join("")}</div>`; };
+const novidades = () => { view.innerHTML = `<div class="head"><div><h1>Novidades</h1><p class="muted">O que mudou no sistema.</p></div></div><div class="card card-pad">${D.novidades.map(n => `<div class="aj-linha"><time>${dia(n.d)}</time><span>${esc(n.t)}</span></div>`).join("")}</div>`; };
+
+function rota() {
+  const [, pg = "", x, y] = location.hash.split("/");
+  $("#nav").innerHTML = ABAS.map(([k, t]) => `<a href="#/${k}" class="${pg === k || (k === "" && pg === "guia") ? "on" : ""}">${t}</a>`).join("") + (D.manual ? `<a href="/api/ajuda/manual" target="_blank">Manual em PDF</a>` : "");
+  ({ guia: () => guia(x, y), atlas: () => atlas(x), dicionario, problemas, novidades }[pg] || inicio)();
+  if (pg !== "guia" && pg !== "atlas") scrollTo(0, 0);
+}
+addEventListener("hashchange", rota);
+addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); if (!$("#q")) location.hash = "#/"; setTimeout(() => $("#q")?.focus()); } });
+rota();
+</script>
+</body>
+</html>

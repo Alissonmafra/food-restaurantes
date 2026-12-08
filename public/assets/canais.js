@@ -1,0 +1,5 @@
+// Onde o link vai ser divulgado → UTM. As chaves {{ }} e { } são preenchidas sozinhas pelo Meta Ads e pelo Google Ads.
+export const CHANNELS = [["compartilhado", "Geral (compartilhar)", "compartilhado", "link"], ["ig_bio", "Instagram: bio", "instagram", "bio"], ["ig_stories", "Instagram: stories", "instagram", "stories"],
+  ["ig_direct", "Instagram: direct", "instagram", "direct"], ["fb", "Facebook: página", "facebook", "social"], ["tt", "TikTok: bio", "tiktok", "bio"], ["yt", "YouTube", "youtube", "social"],
+  ["wa", "WhatsApp: mensagem ou status", "whatsapp", "mensagem"], ["gmn", "Google: Perfil da Empresa", "google", "perfil_empresa"], ["meta", "Anúncio: Meta Ads", "{{site_source_name}}", "paid_social", "{{campaign.name}}", "&utm_content={{ad.name}}&utm_term={{adset.name}}"],
+  ["gads", "Anúncio: Google Ads", "google", "cpc", "{campaignid}", "&utm_content={creative}&utm_term={keyword}"], ["email", "E-mail", "email", "email"], ["panfleto", "Panfleto / impresso", "panfleto", "offline"]];
